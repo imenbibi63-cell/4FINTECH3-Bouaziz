@@ -1,5 +1,8 @@
 pipeline {
   agent any
+  environment {
+    IMAGE = 'imenbouaziz/imenbouaziz-4fintech3-gestionprojets'
+  }
   stages {
     stage('Checkout') {
       steps { git branch: 'main', url: 'https://github.com/imenbibi63-cell/4FINTECH3-Bouaziz.git' }
@@ -21,6 +24,21 @@ pipeline {
     }
     stage('Package') {
       steps { dir('backend') { sh 'mvn package -DskipTests' } }
+    }
+    stage('Docker Build') {
+      steps { sh 'docker build -t $IMAGE:$BUILD_NUMBER -t $IMAGE:latest backend' }
+    }
+    stage('Docker Push') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
+          sh 'echo $DH_PASS | docker login -u $DH_USER --password-stdin'
+          sh 'docker push $IMAGE:$BUILD_NUMBER'
+          sh 'docker push $IMAGE:latest'
+        }
+      }
+    }
+    stage('Deploy') {
+      steps { sh 'docker compose -p gestionprojets up -d' }
     }
   }
   post {
