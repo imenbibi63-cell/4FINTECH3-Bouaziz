@@ -26,7 +26,10 @@ pipeline {
       steps { dir('backend') { sh 'mvn package -DskipTests' } }
     }
     stage('Docker Build') {
-      steps { sh 'docker build -t $IMAGE:$BUILD_NUMBER -t $IMAGE:latest backend' }
+      steps {
+        sh 'docker build -t $IMAGE:$BUILD_NUMBER -t $IMAGE:latest backend'
+        sh 'docker build -t $IMAGE-front:$BUILD_NUMBER -t $IMAGE-front:latest frontend'
+      }
     }
     stage('Docker Push') {
       steps {
@@ -34,11 +37,19 @@ pipeline {
           sh 'echo $DH_PASS | docker login -u $DH_USER --password-stdin'
           sh 'docker push $IMAGE:$BUILD_NUMBER'
           sh 'docker push $IMAGE:latest'
+          sh 'docker push $IMAGE-front:$BUILD_NUMBER'
+          sh 'docker push $IMAGE-front:latest'
         }
       }
     }
-    stage('Deploy') {
-      steps { sh 'docker compose -p gestionprojets up -d' }
+    stage('Deploy Kubernetes') {
+      steps {
+        sh 'kubectl apply -f k8s/mysql.yaml'
+        sh 'sed "s|$IMAGE:latest|$IMAGE:$BUILD_NUMBER|" k8s/backend.yaml | kubectl apply -f -'
+        sh 'sed "s|$IMAGE-front:1.0|$IMAGE-front:$BUILD_NUMBER|" k8s/frontend.yaml | kubectl apply -f -'
+        sh 'kubectl rollout status deployment/backend --timeout=900s'
+        sh 'kubectl rollout status deployment/frontend --timeout=900s'
+      }
     }
   }
   post {
